@@ -7,10 +7,9 @@ Interactive product recommender & association rule explorer.
 import streamlit as st
 import pandas as pd
 import numpy as np
-import plotly.express as px
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import networkx as nx
+import matplotlib.pyplot as plt
+import seaborn as sns
 import os, sys
 
 # Add project root to path
@@ -185,9 +184,7 @@ COLORS = {
     "text_muted": "#8888aa",
 }
 
-PLOTLY_TEMPLATE = "plotly_dark"
 COLORSCALE = ["#312e81", "#4338ca", "#6366f1", "#818cf8", "#a5b4fc", "#c7d2fe"]
-CATEGORY_COLORS = px.colors.qualitative.Set2
 
 
 # ── Data Loading ─────────────────────────────────────────────────────────────
@@ -346,34 +343,9 @@ with tab1:
         # Confidence bar chart for recommendations
         if len(recs) > 0:
             st.markdown("<br>", unsafe_allow_html=True)
-            fig_rec = go.Figure()
-            fig_rec.add_trace(go.Bar(
-                x=recs["Confidence"],
-                y=recs["Recommended_Product"],
-                orientation="h",
-                marker=dict(
-                    color=recs["Lift"],
-                    colorscale=[[0, "#4338ca"], [0.5, "#818cf8"], [1, "#c084fc"]],
-                    colorbar=dict(title="Lift"),
-                ),
-                text=recs["Confidence"].apply(lambda x: f"{x*100:.1f}%"),
-                textposition="outside",
-                hovertemplate="<b>%{y}</b><br>Confidence: %{x:.2%}<br>Lift: %{marker.color:.2f}<extra></extra>",
-            ))
-            fig_rec.update_layout(
-                title="Recommendation Confidence & Lift",
-                xaxis_title="Confidence",
-                yaxis_title="",
-                template=PLOTLY_TEMPLATE,
-                height=400,
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(family="Inter", color="#c0c0e0"),
-                xaxis=dict(tickformat=".0%"),
-                yaxis=dict(autorange="reversed"),
-                margin=dict(l=10, r=30, t=50, b=30),
-            )
-            st.plotly_chart(fig_rec, use_container_width=True)
+            st.markdown("##### Recommendation Confidence")
+            chart_data = recs[["Recommended_Product", "Confidence"]].set_index("Recommended_Product")
+            st.bar_chart(chart_data, color="#818cf8")
     else:
         st.info("👆 Select at least one product above to get recommendations.")
 
@@ -392,45 +364,27 @@ with tab2:
 
         # Scatter: Support vs Confidence colored by Lift
         with col_a:
-            fig_scatter = px.scatter(
+            st.markdown("##### Support vs Confidence (Color = Lift)")
+            st.scatter_chart(
                 rules_df,
                 x="support",
                 y="confidence",
                 size="lift",
                 color="lift",
-                color_continuous_scale=[[0, "#312e81"], [0.5, "#6366f1"], [1, "#c084fc"]],
-                hover_data=["antecedents_str", "consequents_str"],
-                title="Support vs Confidence (size & color = Lift)",
-                template=PLOTLY_TEMPLATE,
-            )
-            fig_scatter.update_layout(
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(family="Inter", color="#c0c0e0"),
                 height=450,
             )
-            st.plotly_chart(fig_scatter, use_container_width=True)
 
         # Scatter: Support vs Lift colored by Confidence
         with col_b:
-            fig_scatter2 = px.scatter(
+            st.markdown("##### Support vs Lift (Color = Confidence)")
+            st.scatter_chart(
                 rules_df,
                 x="support",
                 y="lift",
                 size="confidence",
                 color="confidence",
-                color_continuous_scale=[[0, "#064e3b"], [0.5, "#10b981"], [1, "#34d399"]],
-                hover_data=["antecedents_str", "consequents_str"],
-                title="Support vs Lift (size & color = Confidence)",
-                template=PLOTLY_TEMPLATE,
-            )
-            fig_scatter2.update_layout(
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(family="Inter", color="#c0c0e0"),
                 height=450,
             )
-            st.plotly_chart(fig_scatter2, use_container_width=True)
 
         # Top rules table
         st.markdown("#### 🏆 Top Association Rules by Lift")
@@ -495,76 +449,38 @@ with tab3:
 
     if len(G.edges) > 0:
         pos = nx.spring_layout(G, k=2.5, iterations=60, seed=42)
-
-        # Edge traces
-        edge_traces = []
-        for edge in G.edges(data=True):
-            x0, y0 = pos[edge[0]]
-            x1, y1 = pos[edge[1]]
-            weight = edge[2]["weight"]
-            edge_traces.append(go.Scatter(
-                x=[x0, x1, None], y=[y0, y1, None],
-                mode="lines",
-                line=dict(width=max(0.5, weight / co_matrix.values.max() * 5),
-                          color=f"rgba(99,102,241,{min(0.7, weight/co_matrix.values.max())})"),
-                hoverinfo="none",
-                showlegend=False,
-            ))
-
-        # Node trace
-        node_x = [pos[n][0] for n in G.nodes]
-        node_y = [pos[n][1] for n in G.nodes]
-        node_sizes = [max(15, freq_dict.get(n, 1) / max(freq_dict.values()) * 55) for n in G.nodes]
-        node_colors = [G.degree(n) for n in G.nodes]
-        node_text = [f"{n}<br>Frequency: {freq_dict.get(n, 0)}<br>Connections: {G.degree(n)}" for n in G.nodes]
-
-        node_trace = go.Scatter(
-            x=node_x, y=node_y,
-            mode="markers+text",
-            marker=dict(
-                size=node_sizes,
-                color=node_colors,
-                colorscale=[[0, "#4338ca"], [0.5, "#818cf8"], [1, "#c084fc"]],
-                colorbar=dict(title="Connections"),
-                line=dict(width=2, color="#1e1e2f"),
-            ),
-            text=list(G.nodes),
-            textposition="top center",
-            textfont=dict(size=9, color="#c0c0e0"),
-            hovertext=node_text,
-            hoverinfo="text",
-            showlegend=False,
-        )
-
-        fig_network = go.Figure(data=edge_traces + [node_trace])
-        fig_network.update_layout(
-            title=f"Product Co-occurrence Network (Top {top_n_network} Products)",
-            template=PLOTLY_TEMPLATE,
-            height=650,
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="Inter", color="#c0c0e0"),
-            xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-            yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
-            margin=dict(l=20, r=20, t=60, b=20),
-        )
-        st.plotly_chart(fig_network, use_container_width=True)
+        
+        # Plot Network
+        fig, ax = plt.subplots(figsize=(10, 8))
+        fig.patch.set_facecolor('#1e1e2f')
+        ax.set_facecolor('#1e1e2f')
+        
+        node_sizes = [max(100, freq_dict.get(n, 1) / max(freq_dict.values()) * 1000) for n in G.nodes]
+        
+        nx.draw_networkx_nodes(G, pos, node_size=node_sizes, node_color="#818cf8", ax=ax)
+        nx.draw_networkx_edges(G, pos, width=1.0, alpha=0.5, edge_color="#a5b4fc", ax=ax)
+        nx.draw_networkx_labels(G, pos, font_size=9, font_color="#e0e0ff", ax=ax)
+        
+        plt.title(f"Product Co-occurrence Network (Top {top_n_network} Products)", color="#e0e0ff")
+        plt.axis("off")
+        st.pyplot(fig)
 
         # Co-occurrence heatmap
         st.markdown("#### 🔥 Co-occurrence Heatmap")
-        fig_heat = px.imshow(
-            co_matrix,
-            color_continuous_scale=[[0, "#0f0c29"], [0.3, "#302b63"], [0.6, "#6366f1"], [1, "#c084fc"]],
-            template=PLOTLY_TEMPLATE,
-            title="Product Co-occurrence Matrix",
-            aspect="auto",
-        )
-        fig_heat.update_layout(
-            height=600,
-            paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="Inter", color="#c0c0e0", size=10),
-        )
-        st.plotly_chart(fig_heat, use_container_width=True)
+        fig_heat, ax_heat = plt.subplots(figsize=(10, 8))
+        fig_heat.patch.set_facecolor('#1e1e2f')
+        sns.heatmap(co_matrix, cmap="Purples", ax=ax_heat, 
+                    cbar_kws={'label': 'Co-occurrences'})
+        ax_heat.tick_params(colors='#e0e0ff')
+        ax_heat.set_ylabel('')
+        ax_heat.set_xlabel('')
+        
+        cbar = ax_heat.collections[0].colorbar
+        if cbar:
+            cbar.ax.yaxis.set_tick_params(color='#e0e0ff')
+            plt.setp(plt.getp(cbar.ax.axes, 'yticklabels'), color='#e0e0ff')
+            
+        st.pyplot(fig_heat)
     else:
         st.info("Not enough co-occurrences to build a network. Try lowering the threshold.")
 
@@ -580,44 +496,15 @@ with tab4:
 
     # Product frequency — top 20
     with col1:
+        st.markdown("##### Top 20 Products by Purchase Frequency")
         prod_freq = analyzer.get_product_frequency().head(20)
-        fig_freq = px.bar(
-            prod_freq, x="Frequency", y="Product",
-            orientation="h",
-            color="Frequency",
-            color_continuous_scale=[[0, "#4338ca"], [0.5, "#818cf8"], [1, "#c084fc"]],
-            template=PLOTLY_TEMPLATE,
-            title="Top 20 Products by Purchase Frequency",
-        )
-        fig_freq.update_layout(
-            height=500,
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="Inter", color="#c0c0e0"),
-            yaxis=dict(autorange="reversed"),
-            margin=dict(l=10, r=20, t=50, b=30),
-        )
-        st.plotly_chart(fig_freq, use_container_width=True)
+        st.bar_chart(prod_freq.set_index("Product")["Frequency"], color="#818cf8", height=500)
 
     # Category revenue
     with col2:
+        st.markdown("##### Revenue by Category")
         cat_stats = analyzer.get_category_stats()
-        fig_cat = px.treemap(
-            cat_stats,
-            path=["Category"],
-            values="Total_Sales",
-            color="Total_Sales",
-            color_continuous_scale=[[0, "#312e81"], [0.5, "#6366f1"], [1, "#c084fc"]],
-            template=PLOTLY_TEMPLATE,
-            title="Revenue by Category (Treemap)",
-        )
-        fig_cat.update_layout(
-            height=500,
-            paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="Inter", color="#c0c0e0"),
-            margin=dict(l=10, r=10, t=50, b=10),
-        )
-        st.plotly_chart(fig_cat, use_container_width=True)
+        st.bar_chart(cat_stats.set_index("Category")["Total_Sales"], color="#c084fc", height=500)
 
     # Temporal patterns
     hourly, daily = analyzer.get_temporal_patterns()
@@ -625,79 +512,23 @@ with tab4:
     col3, col4 = st.columns(2)
 
     with col3:
-        fig_hourly = go.Figure()
-        fig_hourly.add_trace(go.Scatter(
-            x=hourly["Hour"], y=hourly["Transactions"],
-            mode="lines+markers",
-            fill="tozeroy",
-            fillcolor="rgba(99,102,241,0.15)",
-            line=dict(color="#818cf8", width=3),
-            marker=dict(size=8, color="#c084fc"),
-        ))
-        fig_hourly.update_layout(
-            title="Transactions by Hour of Day",
-            xaxis_title="Hour",
-            yaxis_title="Transactions",
-            template=PLOTLY_TEMPLATE,
-            height=400,
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="Inter", color="#c0c0e0"),
-        )
-        st.plotly_chart(fig_hourly, use_container_width=True)
+        st.markdown("##### Transactions by Hour")
+        st.line_chart(hourly.set_index("Hour")["Transactions"], color="#818cf8", height=400)
 
     with col4:
-        fig_daily = go.Figure()
-        fig_daily.add_trace(go.Bar(
-            x=daily["Day"], y=daily["Transactions"],
-            marker=dict(
-                color=daily["Transactions"],
-                colorscale=[[0, "#4338ca"], [0.5, "#818cf8"], [1, "#c084fc"]],
-            ),
-        ))
-        fig_daily.update_layout(
-            title="Transactions by Day of Week",
-            xaxis_title="Day",
-            yaxis_title="Transactions",
-            template=PLOTLY_TEMPLATE,
-            height=400,
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="Inter", color="#c0c0e0"),
-        )
-        st.plotly_chart(fig_daily, use_container_width=True)
+        st.markdown("##### Transactions by Day")
+        st.bar_chart(daily.set_index("Day")["Transactions"], color="#c084fc", height=400)
 
     # Monthly trends
     monthly = analyzer.get_monthly_trends()
-    fig_monthly = make_subplots(
-        rows=1, cols=2,
-        subplot_titles=("Monthly Revenue Trend", "Monthly Transaction Volume"),
-        horizontal_spacing=0.08,
-    )
-    fig_monthly.add_trace(go.Scatter(
-        x=monthly["Month"], y=monthly["Revenue"],
-        mode="lines+markers",
-        fill="tozeroy",
-        fillcolor="rgba(99,102,241,0.1)",
-        line=dict(color="#818cf8", width=2.5),
-        marker=dict(size=6),
-        name="Revenue",
-    ), row=1, col=1)
-    fig_monthly.add_trace(go.Bar(
-        x=monthly["Month"], y=monthly["Transactions"],
-        marker=dict(color="#c084fc", opacity=0.8),
-        name="Transactions",
-    ), row=1, col=2)
-    fig_monthly.update_layout(
-        template=PLOTLY_TEMPLATE,
-        height=400,
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter", color="#c0c0e0"),
-        showlegend=False,
-    )
-    fig_monthly.update_xaxes(tickangle=45, tickfont=dict(size=9))
-    st.plotly_chart(fig_monthly, use_container_width=True)
+    
+    col5, col6 = st.columns(2)
+    with col5:
+        st.markdown("##### Monthly Revenue Trend")
+        st.line_chart(monthly.set_index("Month")["Revenue"], color="#818cf8", height=400)
+    with col6:
+        st.markdown("##### Monthly Transaction Volume")
+        st.bar_chart(monthly.set_index("Month")["Transactions"], color="#c084fc", height=400)
 
     # Category stats table
     st.markdown("#### 📊 Category Performance Summary")
@@ -751,7 +582,7 @@ with tab5:
 st.markdown("---")
 st.markdown(
     "<div style='text-align:center; color:#8888aa; font-size:0.85rem;'>"
-    "Built with Streamlit • Association Rule Mining (Apriori & FP-Growth) • Plotly Visualizations"
+    "Built with Streamlit • Association Rule Mining (Apriori & FP-Growth) • Data Visualizations"
     "</div>",
     unsafe_allow_html=True,
 )

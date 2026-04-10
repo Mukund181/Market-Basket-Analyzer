@@ -4,7 +4,7 @@ An end-to-end **market basket analysis** solution that uses association rule min
 
 ![Python](https://img.shields.io/badge/Python-3.9+-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.38-FF4B4B?style=flat-square&logo=streamlit&logoColor=white)
-![Plotly](https://img.shields.io/badge/Plotly-5.24-3F4F75?style=flat-square&logo=plotly&logoColor=white)
+
 
 ---
 
@@ -112,7 +112,7 @@ The recommender matches the user's selected basket against mined association rul
 3. Deduplicates and returns top-N recommendations with confidence scores
 
 ### Visualization Stack
-- **Plotly** — interactive scatter plots, bar charts, treemaps, heatmaps
+- **Matplotlib/Seaborn** — static visualizations, heatmaps
 - **NetworkX** — graph construction for co-occurrence networks
 - **Streamlit** — web framework with custom CSS theming
 
@@ -125,7 +125,7 @@ The recommender matches the user's selected basket against mined association rul
 | Language | Python 3.9+ |
 | Mining | mlxtend (Apriori, FP-Growth) |
 | Data | pandas, NumPy |
-| Visualization | Plotly, NetworkX, Matplotlib, Seaborn |
+| Visualization | Matplotlib, Seaborn, NetworkX |
 | Web App | Streamlit |
 | Dataset | Synthetic (reproducible with seed) |
 
